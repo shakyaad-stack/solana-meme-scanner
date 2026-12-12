@@ -55,15 +55,23 @@ export async function GET() {
     if (ageHours !== null && ageHours < 1) flags.push("Very new pair");
     if (ageHours !== null && ageHours > 24 * 14) flags.push("Not a recent launch");
     if (buys + sells >= 10 && sells > buys * 2) flags.push("Sell pressure");
-    if (volume1h > 0 && liquidity > 0 && volume1h > liquidity * 5) flags.push("Unusually high volume/liquidity");
+    const txCount = buys + sells;
+    const volumeLiquidityRatio = liquidity > 0 ? volume1h / liquidity : null;
+    if (volume1h > 0 && liquidity > 0 && volumeLiquidityRatio !== null && volumeLiquidityRatio > 3) flags.push("Unusually high volume/liquidity");
+    if (txCount >= 20 && buys >= 15 && sells > 0 && buys / sells > 10) flags.push("Possible one-sided or wash-like flow");
+    if (volume1h > 10000 && txCount > 0 && volume1h / txCount > 1500) flags.push("Large trades with few transactions");
+    if ((pair.priceChange?.h1 ?? 0) > 100 && liquidity < 50000) flags.push("Sharp price spike on limited liquidity");
     if (!pair.pairCreatedAt) flags.push("Pair age unavailable");
 
     let score = 50;
     if (liquidity >= 50000) score += 18; else if (liquidity >= 15000) score += 10; else if (liquidity < 5000) score -= 22;
     if (buys + sells >= 10) score += Math.max(-12, Math.min(12, Math.round(((buys - sells) / (buys + sells)) * 12)));
     if (ageHours !== null && ageHours >= 1 && ageHours <= 72) score += 8;
-    if (flags.includes("Unusually high volume/liquidity")) score -= 10;
+    if (flags.includes("Unusually high volume/liquidity")) score -= 12;
     if (flags.includes("Sell pressure")) score -= 15;
+    if (flags.includes("Possible one-sided or wash-like flow")) score -= 12;
+    if (flags.includes("Large trades with few transactions")) score -= 8;
+    if (flags.includes("Sharp price spike on limited liquidity")) score -= 10;
     score = Math.max(0, Math.min(100, score));
 
     return {
@@ -77,6 +85,9 @@ export async function GET() {
       buys1h: buys,
       sells1h: sells,
       volume1hUsd: volume1h,
+      volumeLiquidityRatio,
+      txCount1h: txCount,
+      averageTradeUsd1h: txCount > 0 ? volume1h / txCount : null,
       change1h: pair.priceChange?.h1 ?? null,
       score,
       riskFlags: flags,
