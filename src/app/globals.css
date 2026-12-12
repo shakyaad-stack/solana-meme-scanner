@@ -24,7 +24,7 @@ h1 { font-size:19px; margin:0; letter-spacing:-.03em; }
 .scan-meta { text-align:right; color:#c4ccda; font-size:12px; white-space:nowrap; }
 .scan-meta .live-dot { margin-right:7px; }
 .scan-meta small { display:block; color:var(--muted); margin-top:7px; }
-.stats { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:18px; }
+.stats { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:18px; }
 .stat { background:linear-gradient(145deg,#141c29,#101620); border:1px solid var(--line); border-radius:13px; padding:17px 18px; min-width:0; }
 .stat span,.stat small { display:block; color:var(--muted); font-size:11px; }
 .stat strong { display:block; font-size:25px; letter-spacing:-.04em; margin:8px 0 5px; }
@@ -79,3 +79,6 @@ footer { color:#748195; font-size:10px; padding:7px 2px 0; gap:12px; }
 .security-details ul { width: 100%; margin: 4px 0; padding-left: 18px; }
 .security-details li { margin: 5px 0; }
 .security-details small { width: 100%; color: #94a3b8; line-height: 1.5; }
+
+
+.trade-history { font-variant-numeric: tabular-nums; }

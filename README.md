@@ -65,3 +65,10 @@ Open http://localhost:3000. Add the three server-side values to \`.env.local\` i
 - \`GET /api/security?mint=<address>\` — on-demand RugCheck report.
 - \`POST /api/telegram\` — sends a manual research alert or candidate shortlist item.
 - \`GET /api/cron/alerts\` — protected daily top-three scan; requires the CRON_SECRET bearer header.
+
+
+## Paper-trading performance tracker
+
+The dashboard records paper entries and exits locally in the current browser. Closing a position adds a realised trade record with entry/exit prices, timestamps, simulated dollar P&L and percentage return. The dashboard shows realised P&L and win rate alongside open-position unrealised P&L. Up to 250 closed trades are retained in browser local storage. Clearing history removes only the closed-trade history from that browser.
+
+The simulation still uses a fixed US$25 notional per entry, does not model fees, slippage or execution latency, and records the latest price available when the user closes a position. It is not connected to a wallet or exchange. Clearing browser data or using another browser/device will not sync this history.
