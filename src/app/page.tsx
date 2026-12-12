@@ -1,106 +1,148 @@
 "use client";
 
-import { FormEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
-type Message = {
-  role: "user" | "assistant";
-  content: string;
+type Token = {
+  address: string; name: string; symbol: string; priceUsd: number;
+  liquidityUsd: number; marketCapUsd: number | null; ageHours: number | null;
+  buys1h: number; sells1h: number; volume1hUsd: number; change1h: number | null;
+  score: number; riskFlags: string[]; pairUrl: string; dex: string;
+};
+type Position = {
+  id: string; address: string; name: string; symbol: string;
+  entryPrice: number; currentPrice: number; amountUsd: number; openedAt: string;
 };
 
+const money = (value: number) => value >= 1000 ? "$" + value.toLocaleString("en-AU", { maximumFractionDigits: 0 }) : "$" + value.toLocaleString("en-AU", { maximumFractionDigits: 4 });
+const shortAddress = (value: string) => value.slice(0, 5) + "…" + value.slice(-5);
+
 export default function Home() {
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      role: "assistant",
-      content:
-        "Hi! Ask me to analyze Solana meme coins, explain on-chain signals, or help research a token.",
-    },
-  ]);
-  const [input, setInput] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [tokens, setTokens] = useState<Token[]>([]);
+  const [positions, setPositions] = useState<Position[]>([]);
+  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [alerting, setAlerting] = useState("");
+  const [notice, setNotice] = useState("");
+  const [minimumLiquidity, setMinimumLiquidity] = useState("5000");
 
-  async function sendMessage(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const content = input.trim();
-    if (!content || isLoading) return;
-
-    const nextMessages = [...messages, { role: "user" as const, content }];
-    setMessages(nextMessages);
-    setInput("");
-    setIsLoading(true);
-
+  useEffect(() => {
     try {
-      const response = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: nextMessages }),
+      const saved = localStorage.getItem("solana-paper-positions-v1");
+      if (saved) setPositions(JSON.parse(saved) as Position[]);
+    } catch { /* ignore invalid local browser data */ }
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem("solana-paper-positions-v1", JSON.stringify(positions));
+  }, [positions]);
+
+  const scan = useCallback(async () => {
+    setLoading(true); setError(""); setNotice("");
+    try {
+      const response = await fetch("/api/scanner", { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Scanner request failed.");
+      const found = data.tokens as Token[];
+      setTokens(found);
+      setUpdatedAt(data.updatedAt);
+      setPositions(current => current.map(position => {
+        const latest = found.find(token => token.address === position.address);
+        return latest ? { ...position, currentPrice: latest.priceUsd } : position;
+      }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load tokens.");
+    } finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { void scan(); }, [scan]);
+
+  const filteredTokens = useMemo(() => tokens.filter(token => token.liquidityUsd >= Number(minimumLiquidity)), [tokens, minimumLiquidity]);
+  const totalInvested = positions.reduce((sum, p) => sum + p.amountUsd, 0);
+  const portfolioValue = positions.reduce((sum, p) => sum + p.amountUsd * (p.entryPrice > 0 ? p.currentPrice / p.entryPrice : 1), 0);
+  const pnl = portfolioValue - totalInvested;
+
+  function paperBuy(token: Token) {
+    if (!token.priceUsd || positions.some(p => p.address === token.address)) return;
+    setPositions(current => [...current, {
+      id: crypto.randomUUID(), address: token.address, name: token.name, symbol: token.symbol,
+      entryPrice: token.priceUsd, currentPrice: token.priceUsd, amountUsd: 25, openedAt: new Date().toISOString()
+    }]);
+    setNotice(`Paper buy recorded: $25 of ${token.symbol}. No real transaction was made.`);
+  }
+
+  function closePosition(position: Position) {
+    setPositions(current => current.filter(p => p.id !== position.id));
+    const value = position.amountUsd * (position.entryPrice > 0 ? position.currentPrice / position.entryPrice : 1);
+    setNotice(`Paper position closed. Simulated result: ${value - position.amountUsd >= 0 ? "+" : ""}${money(value - position.amountUsd)}. No real transaction was made.`);
+  }
+
+  async function sendAlert(token: Token) {
+    setAlerting(token.address); setNotice(""); setError("");
+    try {
+      const response = await fetch("/api/telegram", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(token)
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Chat request failed");
-
-      setMessages((current) => [
-        ...current,
-        { role: "assistant", content: data.message },
-      ]);
-    } catch (error) {
-      setMessages((current) => [
-        ...current,
-        {
-          role: "assistant",
-          content:
-            error instanceof Error
-              ? `Error: ${error.message}`
-              : "Error: Unable to reach ChatGPT.",
-        },
-      ]);
-    } finally {
-      setIsLoading(false);
-      inputRef.current?.focus();
-    }
+      if (!response.ok) throw new Error(data.error || "Telegram alert failed.");
+      setNotice(`Telegram alert sent for ${token.symbol}.`);
+    } catch (e) { setError(e instanceof Error ? e.message : "Telegram alert failed."); }
+    finally { setAlerting(""); }
   }
 
   return (
-    <main className="chat-shell">
-      <section className="chat-card" aria-label="Solana meme scanner chat">
-        <header className="chat-header">
-          <div>
-            <p className="eyebrow">SOLANA MEME SCANNER</p>
-            <h1>ChatGPT Assistant</h1>
-          </div>
-          <span className="status"><span className="status-dot" />API ready</span>
-        </header>
+    <main className="dashboard">
+      <header className="topbar">
+        <div className="brand"><div className="brand-mark">S</div><div><div className="eyebrow">SOLANA RESEARCH TOOLS</div><h1>Meme Scanner</h1></div></div>
+        <div className="top-actions"><span className="mode-pill"><i /> PAPER MODE ONLY</span><button className="refresh" onClick={scan} disabled={loading}>{loading ? "Scanning…" : "↻ Refresh scan"}</button></div>
+      </header>
 
-        <div className="messages" aria-live="polite">
-          {messages.map((message, index) => (
-            <article key={`${message.role}-${index}`} className={`message ${message.role}`}>
-              <span className="avatar">{message.role === "assistant" ? "AI" : "YOU"}</span>
-              <p>{message.content}</p>
-            </article>
-          ))}
-          {isLoading && (
-            <article className="message assistant">
-              <span className="avatar">AI</span>
-              <p className="typing" aria-label="ChatGPT is typing">
-                <span /><span /><span />
-              </p>
-            </article>
-          )}
-        </div>
-
-        <form className="composer" onSubmit={sendMessage}>
-          <input
-            ref={inputRef}
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            placeholder="Ask about a token or on-chain signal..."
-            aria-label="Message"
-            disabled={isLoading}
-          />
-          <button type="submit" disabled={isLoading || !input.trim()}>
-            Send
-          </button>
-        </form>
+      <section className="intro">
+        <div><p className="eyebrow">NEW PAIRS · BASIC RISK SCREENING</p><h2>Find tokens. Check the signals.<br /><em>Practice without risking funds.</em></h2><p className="subtext">Latest Solana token profiles and pair data from DexScreener. A screening score is a research aid, not a safety rating.</p></div>
+        <div className="scan-meta"><span className="live-dot" /> {updatedAt ? `Updated ${new Date(updatedAt).toLocaleTimeString()}` : "Waiting for first scan"}<small>Public market data · No wallet connection</small></div>
       </section>
+
+      <section className="stats">
+        <article className="stat"><span>Tokens found</span><strong>{tokens.length}</strong><small>Latest Solana profiles</small></article>
+        <article className="stat"><span>Paper positions</span><strong>{positions.length}</strong><small>Simulated entries only</small></article>
+        <article className="stat"><span>Paper portfolio</span><strong>{money(portfolioValue)}</strong><small>Started with {money(totalInvested)} simulated</small></article>
+        <article className="stat"><span>Unrealised P&amp;L</span><strong className={pnl >= 0 ? "positive" : "negative"}>{pnl >= 0 ? "+" : ""}{money(pnl)}</strong><small>Based on latest scan prices</small></article>
+      </section>
+
+      {error && <div className="banner error">{error}</div>}
+      {notice && <div className="banner success">{notice}</div>}
+
+      <section className="panel">
+        <div className="panel-head"><div><p className="eyebrow">MARKET WATCH</p><h3>Recently discovered tokens</h3><p className="panel-note">Sorted by a simple heuristic score built from liquidity, pair age and recent buy/sell activity.</p></div><label className="filter">Min. liquidity<select value={minimumLiquidity} onChange={e => setMinimumLiquidity(e.target.value)}><option value="0">Any</option><option value="5000">$5,000</option><option value="15000">$15,000</option><option value="50000">$50,000</option></select></label></div>
+        {loading && tokens.length === 0 ? <div className="empty">Scanning latest Solana token profiles…</div> : filteredTokens.length === 0 ? <div className="empty">{error ? "Scanner data unavailable. Try refresh." : "No tokens match this liquidity filter right now."}</div> :
+          <div className="table-wrap"><table><thead><tr><th>Token</th><th>Score</th><th>Liquidity</th><th>1h buys / sells</th><th>1h change</th><th>Risk flags</th><th>Actions</th></tr></thead><tbody>
+            {filteredTokens.map(token => <tr key={token.address}>
+              <td><div className="token-name">{token.name}</div><div className="muted">{token.symbol} · {token.dex}</div><a className="address" href={token.pairUrl} target="_blank" rel="noreferrer">{shortAddress(token.address)} ↗</a></td>
+              <td><span className={token.score >= 70 ? "score good" : token.score >= 50 ? "score mid" : "score low"}>{token.score}</span></td>
+              <td>{money(token.liquidityUsd)}</td>
+              <td><span className="positive">{token.buys1h}</span> / <span className="negative">{token.sells1h}</span></td>
+              <td className={token.change1h !== null && token.change1h >= 0 ? "positive" : "negative"}>{token.change1h === null ? "—" : `${token.change1h >= 0 ? "+" : ""}${token.change1h.toFixed(1)}%`}</td>
+              <td><div className="flags">{token.riskFlags.length ? token.riskFlags.slice(0, 2).map(flag => <span className="flag" key={flag}>{flag}</span>) : <span className="muted">No basic flags</span>}</div></td>
+              <td><div className="actions"><button className="small-btn" disabled={positions.some(p => p.address === token.address) || !token.priceUsd} onClick={() => paperBuy(token)}>Paper buy $25</button><button className="icon-btn" title="Send Telegram alert" disabled={alerting === token.address} onClick={() => sendAlert(token)}>{alerting === token.address ? "…" : "↗"}</button></div></td>
+            </tr>)}
+          </tbody></table></div>}
+        <p className="footnote">Data is sourced from DexScreener public endpoints. Newly created tokens may be missing or delayed. The score does not check contract ownership, freeze authority, honeypots, bundled wallets or liquidity locks.</p>
+      </section>
+
+      <section className="panel positions-panel">
+        <div className="panel-head"><div><p className="eyebrow">SIMULATED TRADING</p><h3>Your paper positions</h3><p className="panel-note">Each paper buy uses a fixed $25 notional amount. Positions are saved in this browser only.</p></div><span className="mode-pill"><i /> NO REAL ORDERS</span></div>
+        {positions.length === 0 ? <div className="empty compact">No paper positions yet. Choose “Paper buy $25” on a token above to test your strategy.</div> :
+          <div className="table-wrap"><table><thead><tr><th>Token</th><th>Entry price</th><th>Latest price</th><th>Value</th><th>Simulated P&amp;L</th><th></th></tr></thead><tbody>
+            {positions.map(position => {
+              const value = position.amountUsd * (position.entryPrice > 0 ? position.currentPrice / position.entryPrice : 1);
+              const result = value - position.amountUsd;
+              return <tr key={position.id}><td><div className="token-name">{position.name}</div><div className="muted">{position.symbol} · $25 paper entry</div></td><td>{money(position.entryPrice)}</td><td>{money(position.currentPrice)}</td><td>{money(value)}</td><td className={result >= 0 ? "positive" : "negative"}>{result >= 0 ? "+" : ""}{money(result)}</td><td><button className="close-btn" onClick={() => closePosition(position)}>Close paper</button></td></tr>;
+            })}
+          </tbody></table></div>}
+      </section>
+
+      <footer><span>Built for learning and research · Paper trading only</span><span>Never share your seed phrase or private key.</span></footer>
     </main>
   );
 }
