@@ -8,6 +8,15 @@ type Token = {
   buys1h: number; sells1h: number; volume1hUsd: number; change1h: number | null;
   score: number; riskFlags: string[]; pairUrl: string; dex: string;
 };
+type SecurityReport = {
+  mint: string; checkedAt: string; provider: string; score: number | null;
+  mintAuthority: "revoked" | "active" | "unknown";
+  freezeAuthority: "revoked" | "active" | "unknown";
+  topTenHolderPct: number | null; lpLockedPct: number | null; holderCount: number | null;
+  risks: { name: string; level: string; description: string; value: string }[];
+  dataAvailability: { authorities: boolean; holders: boolean; liquidityLock: boolean };
+  note: string;
+};
 type Position = {
   id: string; address: string; name: string; symbol: string;
   entryPrice: number; currentPrice: number; amountUsd: number; openedAt: string;
@@ -26,6 +35,8 @@ export default function Home() {
   const [alerting, setAlerting] = useState("");
   const [notice, setNotice] = useState("");
   const [minimumLiquidity, setMinimumLiquidity] = useState("5000");
+  const [securityReports, setSecurityReports] = useState<Record<string, SecurityReport>>({});
+  const [securityLoading, setSecurityLoading] = useState("");
 
   useEffect(() => {
     try {
@@ -79,6 +90,17 @@ export default function Home() {
     setNotice(`Paper position closed. Simulated result: ${value - position.amountUsd >= 0 ? "+" : ""}${money(value - position.amountUsd)}. No real transaction was made.`);
   }
 
+  async function checkSecurity(token: Token) {
+    setSecurityLoading(token.address); setError("");
+    try {
+      const response = await fetch("/api/security?mint=" + encodeURIComponent(token.address), { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Security check failed.");
+      setSecurityReports(current => ({ ...current, [token.address]: data as SecurityReport }));
+    } catch (e) { setError(e instanceof Error ? e.message : "Security check failed."); }
+    finally { setSecurityLoading(""); }
+  }
+
   async function sendAlert(token: Token) {
     setAlerting(token.address); setNotice(""); setError("");
     try {
@@ -118,7 +140,7 @@ export default function Home() {
       <section className="panel">
         <div className="panel-head"><div><p className="eyebrow">MARKET WATCH</p><h3>Recently discovered tokens</h3><p className="panel-note">Sorted by a simple heuristic score built from liquidity, pair age and recent buy/sell activity.</p></div><label className="filter">Min. liquidity<select value={minimumLiquidity} onChange={e => setMinimumLiquidity(e.target.value)}><option value="0">Any</option><option value="5000">$5,000</option><option value="15000">$15,000</option><option value="50000">$50,000</option></select></label></div>
         {loading && tokens.length === 0 ? <div className="empty">Scanning latest Solana token profiles…</div> : filteredTokens.length === 0 ? <div className="empty">{error ? "Scanner data unavailable. Try refresh." : "No tokens match this liquidity filter right now."}</div> :
-          <div className="table-wrap"><table><thead><tr><th>Token</th><th>Score</th><th>Liquidity</th><th>1h buys / sells</th><th>1h change</th><th>Risk flags</th><th>Actions</th></tr></thead><tbody>
+          <div className="table-wrap"><table><thead><tr><th>Token</th><th>Score</th><th>Liquidity</th><th>1h buys / sells</th><th>1h change</th><th>Risk flags</th><th>Security</th><th>Actions</th></tr></thead><tbody>
             {filteredTokens.map(token => <tr key={token.address}>
               <td><div className="token-name">{token.name}</div><div className="muted">{token.symbol} · {token.dex}</div><a className="address" href={token.pairUrl} target="_blank" rel="noreferrer">{shortAddress(token.address)} ↗</a></td>
               <td><span className={token.score >= 70 ? "score good" : token.score >= 50 ? "score mid" : "score low"}>{token.score}</span></td>
@@ -126,10 +148,25 @@ export default function Home() {
               <td><span className="positive">{token.buys1h}</span> / <span className="negative">{token.sells1h}</span></td>
               <td className={token.change1h !== null && token.change1h >= 0 ? "positive" : "negative"}>{token.change1h === null ? "—" : `${token.change1h >= 0 ? "+" : ""}${token.change1h.toFixed(1)}%`}</td>
               <td><div className="flags">{token.riskFlags.length ? token.riskFlags.slice(0, 2).map(flag => <span className="flag" key={flag}>{flag}</span>) : <span className="muted">No basic flags</span>}</div></td>
+              <td><button className="small-btn" disabled={securityLoading === token.address} onClick={() => checkSecurity(token)}>{securityLoading === token.address ? "Checking…" : securityReports[token.address] ? "Refresh check" : "Check security"}</button></td>
               <td><div className="actions"><button className="small-btn" disabled={positions.some(p => p.address === token.address) || !token.priceUsd} onClick={() => paperBuy(token)}>Paper buy $25</button><button className="icon-btn" title="Send Telegram alert" disabled={alerting === token.address} onClick={() => sendAlert(token)}>{alerting === token.address ? "…" : "↗"}</button></div></td>
-            </tr>)}
+            </tr>
+{securityReports[token.address] && <tr key={token.address + "-security"}><td colSpan={8}>
+  <div className="security-details">
+    <strong>RugCheck report</strong>
+    <span>Risk score: {securityReports[token.address].score === null ? "Unknown" : securityReports[token.address].score + " (provider scale; lower is better)"}</span>
+    <span>Mint authority: {securityReports[token.address].mintAuthority}</span>
+    <span>Freeze authority: {securityReports[token.address].freezeAuthority}</span>
+    <span>Top 10 holders: {securityReports[token.address].topTenHolderPct === null ? "Unknown" : securityReports[token.address].topTenHolderPct.toFixed(1) + "%"}</span>
+    <span>LP locked: {securityReports[token.address].lpLockedPct === null ? "Unknown" : securityReports[token.address].lpLockedPct.toFixed(1) + "%"}</span>
+    <span>Holder count: {securityReports[token.address].holderCount ?? "Unknown"}</span>
+    {securityReports[token.address].risks.length > 0 ? <ul>{securityReports[token.address].risks.map((risk, index) => <li key={index}><b>{risk.level}: {risk.name}</b>{risk.description ? " — " + risk.description : ""}</li>)}</ul> : <span>No provider risk entries returned. This is not proof of safety.</span>}
+    <small>{securityReports[token.address].note} Checked {new Date(securityReports[token.address].checkedAt).toLocaleTimeString()}.</small>
+  </div>
+</td></tr>}
+)}
           </tbody></table></div>}
-        <p className="footnote">Data is sourced from DexScreener public endpoints. Newly created tokens may be missing or delayed. The score does not check contract ownership, freeze authority, honeypots, bundled wallets or liquidity locks.</p>
+        <p className="footnote">Data is sourced from DexScreener public endpoints. Newly created tokens may be missing or delayed. The market score is separate from on-demand RugCheck reports. Security fields may be unknown; neither source is a full audit or proof that a token can be sold.</p>
       </section>
 
       <section className="panel positions-panel">
