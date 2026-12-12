@@ -115,6 +115,20 @@ export default function Home() {
     finally { setAlerting(""); }
   }
 
+  async function sendSecurityAlert(token: Token, report: SecurityReport) {
+    setAlerting(token.address); setNotice(""); setError("");
+    try {
+      const response = await fetch("/api/telegram", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...token, securityReport: report })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Telegram security alert failed.");
+      setNotice(`RugCheck report sent to Telegram for ${token.symbol}.`);
+    } catch (e) { setError(e instanceof Error ? e.message : "Telegram security alert failed."); }
+    finally { setAlerting(""); }
+  }
+
   return (
     <main className="dashboard">
       <header className="topbar">
@@ -163,6 +177,7 @@ export default function Home() {
     <span>Holder count: {securityReports[token.address].holderCount ?? "Unknown"}</span>
     {securityReports[token.address].risks.length > 0 ? <ul>{securityReports[token.address].risks.map((risk, index) => <li key={index}><b>{risk.level}: {risk.name}</b>{risk.description ? " — " + risk.description : ""}</li>)}</ul> : <span>No provider risk entries returned. This is not proof of safety.</span>}
     <small>{securityReports[token.address].note} Checked {new Date(securityReports[token.address].checkedAt).toLocaleTimeString()}.</small>
+    <button className="small-btn" disabled={alerting === token.address} onClick={() => sendSecurityAlert(token, securityReports[token.address])}>{alerting === token.address ? "Sending…" : "Send RugCheck report to Telegram"}</button>
   </div>
 </td></tr>}
             </>)}
