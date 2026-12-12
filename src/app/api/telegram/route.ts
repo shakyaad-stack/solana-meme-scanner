@@ -1,0 +1,53 @@
+import { NextResponse } from "next/server";
+
+export const runtime = "nodejs";
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>]/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[char]!);
+}
+
+export async function POST(request: Request) {
+  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  const chatId = process.env.TELEGRAM_CHAT_ID;
+  if (!botToken || !chatId) {
+    return NextResponse.json({ error: "Telegram is not configured. Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID to your deployment environment." }, { status: 503 });
+  }
+
+  let body: { name?: string; symbol?: string; address?: string; score?: number; liquidityUsd?: number; riskFlags?: string[]; pairUrl?: string };
+  try { body = await request.json(); }
+  catch { return NextResponse.json({ error: "Invalid request body." }, { status: 400 }); }
+
+  if (!body.address || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(body.address)) {
+    return NextResponse.json({ error: "A valid Solana token address is required." }, { status: 400 });
+  }
+  const name = escapeHtml(String(body.name ?? "Unknown").slice(0, 60));
+  const symbol = escapeHtml(String(body.symbol ?? "???").slice(0, 16));
+  const score = Math.max(0, Math.min(100, Number(body.score) || 0));
+  const liquidity = Math.max(0, Number(body.liquidityUsd) || 0);
+  const flags = Array.isArray(body.riskFlags) ? body.riskFlags.slice(0, 6).map(x => escapeHtml(String(x).slice(0, 80))) : [];
+  const link = body.pairUrl && /^https:\/\/dexscreener\.com\//.test(body.pairUrl) ? body.pairUrl : "https://dexscreener.com/solana";
+
+  const lines = [
+    "🔎 <b>Solana scanner — paper mode</b>",
+    `<b>${name} (${symbol})</b>`,
+    `Screen score: <b>${score}/100</b>`,
+    `Liquidity: $${Math.round(liquidity).toLocaleString("en-US")}`,
+    `Mint: <code>${body.address}</code>`,
+    flags.length ? `Risk flags: ${flags.join(", ")}` : "No basic flags detected (not proof of safety).",
+    link,
+    "",
+    "Research alert only — no trade was placed."
+  ];
+
+  const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id: chatId, text: lines.join("\n"), parse_mode: "HTML", disable_web_page_preview: true }),
+    signal: AbortSignal.timeout(10000),
+  }).catch(() => null);
+
+  if (!response?.ok) return NextResponse.json({ error: "Telegram could not send the alert. Check your bot token, chat ID, and bot permissions." }, { status: 502 });
+  const result = await response.json();
+  if (!result.ok) return NextResponse.json({ error: "Telegram rejected the alert." }, { status: 502 });
+  return NextResponse.json({ sent: true });
+}
