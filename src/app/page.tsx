@@ -158,8 +158,8 @@ export default function Home() {
     <span>Risk score: {securityReports[token.address].score === null ? "Unknown" : securityReports[token.address].score + " (provider scale; lower is better)"}</span>
     <span>Mint authority: {securityReports[token.address].mintAuthority}</span>
     <span>Freeze authority: {securityReports[token.address].freezeAuthority}</span>
-    <span>Top 10 holders: {securityReports[token.address].topTenHolderPct === null ? "Unknown" : securityReports[token.address].topTenHolderPct.toFixed(1) + "%"}</span>
-    <span>LP locked: {securityReports[token.address].lpLockedPct === null ? "Unknown" : securityReports[token.address].lpLockedPct.toFixed(1) + "%"}</span>
+    <span>Top 10 holders: {securityReports[token.address].topTenHolderPct?.toFixed(1) != null ? securityReports[token.address].topTenHolderPct.toFixed(1) + "%" : "Unknown"}</span>
+    <span>LP locked: {securityReports[token.address].lpLockedPct?.toFixed(1) != null ? securityReports[token.address].lpLockedPct.toFixed(1) + "%" : "Unknown"}</span>
     <span>Holder count: {securityReports[token.address].holderCount ?? "Unknown"}</span>
     {securityReports[token.address].risks.length > 0 ? <ul>{securityReports[token.address].risks.map((risk, index) => <li key={index}><b>{risk.level}: {risk.name}</b>{risk.description ? " — " + risk.description : ""}</li>)}</ul> : <span>No provider risk entries returned. This is not proof of safety.</span>}
     <small>{securityReports[token.address].note} Checked {new Date(securityReports[token.address].checkedAt).toLocaleTimeString()}.</small>
