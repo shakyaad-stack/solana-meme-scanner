@@ -13,7 +13,7 @@ A lightweight Solana token discovery dashboard with basic market-data screening,
 
 ## Important limitations
 
-This is an early research screener, **not a trading bot, token audit, or investment recommendation**. A score is not a probability of success. The current checks do not verify mint/freeze authority, ownership renouncement, liquidity locks, honeypots, wallet concentration, bundled trading, or insider allocations. DexScreener data may be delayed or incomplete.
+This is an early research screener, **not a trading bot, token audit, or investment recommendation**. A score is not a probability of success. The market screener does not itself verify mint/freeze authority, liquidity locks, honeypots, wallet concentration, bundled trading, or insider allocations. The dashboard now offers an on-demand RugCheck report for provider-reported mint/freeze authority, top-holder concentration, LP lock percentage, and listed risk findings. These fields may be unknown or incomplete; the report is not a full audit. DexScreener data may be delayed or incomplete.
 
 Paper positions are saved only in your browser and are not shared across devices. Prices update when you refresh the scan. The paper-trading model ignores fees, slippage, failed transactions, and execution latency, so results are illustrative only.
 
@@ -57,7 +57,7 @@ The public market-data endpoints are called server-side by the Next.js API route
 
 ## Next sensible improvements
 
-- Add a proper contract-risk provider and display its raw findings separately from heuristic market signals.
+- Expand provider-risk coverage with independent on-chain validation, Token-2022 extension checks, honeypot/sellability simulation, and better holder/LP attribution.
 - Add configurable paper position size, stop/target simulation, fees and slippage.
 - Add a scheduled server-side scan for automatic Telegram alerts (requires a scheduled job/cron configuration).
 - Add rate-limit handling, caching and unit tests.
