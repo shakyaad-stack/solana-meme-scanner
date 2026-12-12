@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { assessCombinedRisk } from "@/lib/risk";
 
 type Token = {
   address: string; name: string; symbol: string; priceUsd: number;
   liquidityUsd: number; marketCapUsd: number | null; ageHours: number | null;
-  buys1h: number; sells1h: number; volume1hUsd: number; change1h: number | null;
+  buys1h: number; sells1h: number; volume1hUsd: number; volumeLiquidityRatio?: number | null;
+  txCount1h?: number; averageTradeUsd1h?: number | null; change1h: number | null;
   score: number; riskFlags: string[]; pairUrl: string; dex: string;
 };
 type SecurityReport = {
@@ -120,7 +122,7 @@ export default function Home() {
     try {
       const response = await fetch("/api/telegram", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...token, securityReport: report })
+        body: JSON.stringify({ ...token, securityReport: report, combinedRisk: assessCombinedRisk(token, report) })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Telegram security alert failed.");
@@ -169,6 +171,7 @@ export default function Home() {
 {securityReports[token.address] && <tr key={token.address + "-security"}><td colSpan={8}>
   <div className="security-details">
     <strong>RugCheck report</strong>
+    {(() => { const combined = assessCombinedRisk(token, securityReports[token.address]); return <><span><b>Combined rating: {combined.score}/100 — {combined.grade}</b> (market 40% + security 60%)</span><span>Security component: {combined.securityScore}/100</span>{combined.warnings.length > 0 && <ul>{combined.warnings.slice(0, 8).map((warning, index) => <li key={"combined-" + index}>⚠️ {warning}</li>)}</ul>}</>; })()}
     <span>Risk score: {securityReports[token.address].score === null ? "Unknown" : securityReports[token.address].score + " (provider scale; lower is better)"}</span>
     <span>Mint authority: {securityReports[token.address].mintAuthority}</span>
     <span>Freeze authority: {securityReports[token.address].freezeAuthority}</span>
@@ -177,6 +180,7 @@ export default function Home() {
     <span>Holder count: {securityReports[token.address].holderCount ?? "Unknown"}</span>
     {securityReports[token.address].risks.length > 0 ? <ul>{securityReports[token.address].risks.map((risk, index) => <li key={index}><b>{risk.level}: {risk.name}</b>{risk.description ? " — " + risk.description : ""}</li>)}</ul> : <span>No provider risk entries returned. This is not proof of safety.</span>}
     <small>{securityReports[token.address].note} Checked {new Date(securityReports[token.address].checkedAt).toLocaleTimeString()}.</small>
+    <small>Market manipulation signals are heuristic alerts (volume/liquidity, one-sided flow, unusually large average trade, and sharp price spikes). They can be false positives and do not prove wash trading.</small>
     <button className="small-btn" disabled={alerting === token.address} onClick={() => sendSecurityAlert(token, securityReports[token.address])}>{alerting === token.address ? "Sending…" : "Send RugCheck report to Telegram"}</button>
   </div>
 </td></tr>}
