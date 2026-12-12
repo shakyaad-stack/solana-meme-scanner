@@ -13,7 +13,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Telegram is not configured. Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID to your deployment environment." }, { status: 503 });
   }
 
-  let body: { name?: string; symbol?: string; address?: string; score?: number; liquidityUsd?: number; riskFlags?: string[]; pairUrl?: string };
+  let body: {
+    name?: string; symbol?: string; address?: string; score?: number; liquidityUsd?: number;
+    riskFlags?: string[]; pairUrl?: string;
+    securityReport?: {
+      score?: number | null; mintAuthority?: string; freezeAuthority?: string;
+      topTenHolderPct?: number | null; lpLockedPct?: number | null; holderCount?: number | null;
+      risks?: { name?: string; level?: string; description?: string }[];
+      checkedAt?: string; note?: string;
+    };
+  };
   try { body = await request.json(); }
   catch { return NextResponse.json({ error: "Invalid request body." }, { status: 400 }); }
 
@@ -31,9 +40,24 @@ export async function POST(request: Request) {
     "🔎 <b>Solana scanner — paper mode</b>",
     `<b>${name} (${symbol})</b>`,
     `Screen score: <b>${score}/100</b>`,
-    `Liquidity: $${Math.round(liquidity).toLocaleString("en-US")}`,
+    `Liquidity: ${Math.round(liquidity).toLocaleString("en-US")}`,
     `Mint: <code>${body.address}</code>`,
     flags.length ? `Risk flags: ${flags.join(", ")}` : "No basic flags detected (not proof of safety).",
+    ...(body.securityReport ? [
+      "",
+      "🛡️ <b>RugCheck security report</b>",
+      `Risk score: ${body.securityReport.score == null ? "Unknown" : escapeHtml(String(body.securityReport.score)) + " (provider scale; lower is better)"}`,
+      `Mint authority: ${escapeHtml(String(body.securityReport.mintAuthority ?? "unknown"))}`,
+      `Freeze authority: ${escapeHtml(String(body.securityReport.freezeAuthority ?? "unknown"))}`,
+      `Top 10 holders: ${body.securityReport.topTenHolderPct == null ? "Unknown" : escapeHtml(body.securityReport.topTenHolderPct.toFixed(1) + "%")}`,
+      `LP locked: ${body.securityReport.lpLockedPct == null ? "Unknown" : escapeHtml(body.securityReport.lpLockedPct.toFixed(1) + "%")}`,
+      `Holder count: ${body.securityReport.holderCount == null ? "Unknown" : escapeHtml(String(body.securityReport.holderCount))}`,
+      ...(Array.isArray(body.securityReport.risks) && body.securityReport.risks.length
+        ? body.securityReport.risks.slice(0, 5).map(risk => `⚠️ ${escapeHtml(String(risk.level ?? "unknown"))}: ${escapeHtml(String(risk.name ?? "Reported risk"))}${risk.description ? " — " + escapeHtml(String(risk.description).slice(0, 180)) : ""}`)
+        : ["No provider risk entries returned (not proof of safety)."]),
+      `Checked: ${body.securityReport.checkedAt ? escapeHtml(new Date(body.securityReport.checkedAt).toLocaleString("en-AU", { timeZone: "Australia/Melbourne" })) : "time unavailable"}`,
+      escapeHtml(String(body.securityReport.note ?? "Provider-reported data only; not a complete audit."))
+    ] : []),
     link,
     "",
     "Research alert only — no trade was placed."
