@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
-export const revalidate = 0;
 
 type Profile = { chainId?: string; tokenAddress?: string; url?: string };
 type Pair = {
@@ -17,7 +16,7 @@ type Pair = {
 
 async function getJson<T>(url: string): Promise<T | null> {
   try {
-    const response = await fetch(url, { next: { revalidate: 0 }, signal: AbortSignal.timeout(9000) });
+    const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(9000) });
     if (!response.ok) return null;
     return await response.json() as T;
   } catch { return null; }
