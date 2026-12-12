@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Solana Meme Scanner",
-  description: "ChatGPT assistant for Solana meme coin research",
+  description: "Solana token discovery, basic risk screening, Telegram alerts and paper trading practice.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
