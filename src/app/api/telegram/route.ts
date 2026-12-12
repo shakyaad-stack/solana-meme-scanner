@@ -39,15 +39,30 @@ export async function POST(request: Request) {
     "Research alert only — no trade was placed."
   ];
 
-  const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ chat_id: chatId, text: lines.join("\n"), parse_mode: "HTML", disable_web_page_preview: true }),
-    signal: AbortSignal.timeout(10000),
-  }).catch(() => null);
+  let response: Response;
+  try {
+    response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, text: lines.join("\n"), parse_mode: "HTML", disable_web_page_preview: true }),
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch {
+    return NextResponse.json({ error: "Could not reach Telegram. Please try again in a moment." }, { status: 502 });
+  }
 
-  if (!response?.ok) return NextResponse.json({ error: "Telegram could not send the alert. Check your bot token, chat ID, and bot permissions." }, { status: 502 });
-  const result = await response.json();
-  if (!result.ok) return NextResponse.json({ error: "Telegram rejected the alert." }, { status: 502 });
+  let result: { ok?: boolean; error_code?: number; description?: string };
+  try { result = await response.json(); }
+  catch { return NextResponse.json({ error: `Telegram returned an unreadable response (HTTP ${response.status}).` }, { status: 502 }); }
+
+  if (!response.ok || !result.ok) {
+    const description = String(result.description ?? "Telegram did not provide an error description.")
+      .replaceAll(botToken, "[hidden]")
+      .replaceAll(chatId, "[chat id hidden]")
+      .slice(0, 240);
+    const code = typeof result.error_code === "number" ? ` (code ${result.error_code})` : "";
+    return NextResponse.json({ error: `Telegram says${code}: ${description}` }, { status: 502 });
+  }
+
   return NextResponse.json({ sent: true });
 }
