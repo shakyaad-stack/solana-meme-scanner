@@ -16,6 +16,7 @@ export async function POST(request: Request) {
   let body: {
     name?: string; symbol?: string; address?: string; score?: number; liquidityUsd?: number;
     riskFlags?: string[]; pairUrl?: string;
+    combinedRisk?: { score?: number; grade?: string; securityScore?: number; warnings?: string[] };
     securityReport?: {
       score?: number | null; mintAuthority?: string; freezeAuthority?: string;
       topTenHolderPct?: number | null; lpLockedPct?: number | null; holderCount?: number | null;
@@ -43,6 +44,13 @@ export async function POST(request: Request) {
     `Liquidity: ${Math.round(liquidity).toLocaleString("en-US")}`,
     `Mint: <code>${body.address}</code>`,
     flags.length ? `Risk flags: ${flags.join(", ")}` : "No basic flags detected (not proof of safety).",
+    ...(body.combinedRisk ? [
+      "",
+      "🧮 <b>Combined risk screen</b>",
+      `Combined score: <b>${Math.max(0, Math.min(100, Number(body.combinedRisk.score) || 0))}/100</b> — ${escapeHtml(String(body.combinedRisk.grade ?? "Unknown"))}`,
+      `Security component: ${Math.max(0, Math.min(100, Number(body.combinedRisk.securityScore) || 0))}/100`,
+      ...(Array.isArray(body.combinedRisk.warnings) && body.combinedRisk.warnings.length ? body.combinedRisk.warnings.slice(0, 6).map(w => `⚠️ ${escapeHtml(String(w).slice(0, 120))}`) : ["No additional warnings from available fields."])
+    ] : []),
     ...(body.securityReport ? [
       "",
       "🛡️ <b>RugCheck security report</b>",
