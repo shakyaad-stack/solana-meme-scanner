@@ -47,6 +47,13 @@ This is an educational research screener, **not a token audit, trading bot or in
 
 **No wallet connection, private key, seed phrase, swap, or live order is used.**
 
+
+## Independent AI paper portfolio
+
+The dashboard includes a separate AI paper portfolio, isolated from the user's manual paper positions. It seeds the initial Koji research position at the observed entry price of US$0.00003774 with US$25 notional, a +20% take-profit threshold and a -15% stop-loss threshold. The simulated portfolio starts with US$100 of paper capital.
+
+The portfolio records open and closed trades in this browser's local storage, shows mark-to-market P&L and closed-trade results, and applies an estimated 1% round-trip cost to reported net P&L. It refreshes token prices only when the dashboard scan is refreshed. Exit thresholds are checked against the latest returned price at scan time; this is not continuous monitoring and cannot guarantee a fill at the threshold. Data is not synced across browsers or devices. No real order, wallet connection or transaction signing is used.
+
 ## Local development
 
 Requirements: Node.js 20+ and npm.
