@@ -18,7 +18,7 @@ const shortAddress = (value: string) => value.slice(0, 5) + "…" + value.slice(
 
 export default function Home() {
   const [tokens, setTokens] = useState<Token[]>([]);
-  const [positions, setPositions] = useState<Position[]>([]);
+  const [positions, setPositions] = useState<Position[]>([]);\n  const [positionsLoaded, setPositionsLoaded] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
