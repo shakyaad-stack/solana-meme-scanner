@@ -1,25 +1,50 @@
-# Solana Meme Scanner — v1
+# Solana Meme Scanner — v2 screening
 
-A lightweight Solana token discovery dashboard with basic market-data screening, Telegram research alerts, and browser-local paper trading.
+A Solana token research dashboard with DexScreener discovery, RugCheck security reports, combined risk scoring, Telegram research alerts, and browser-local paper trading.
 
-## What v1 does
+## Screening features
 
-- Fetches recent Solana token profiles from DexScreener's public API.
-- Looks up token pairs and displays liquidity, 1-hour buys/sells, price movement, pair age signals, and a heuristic score.
-- Shows basic warning flags (for example, low liquidity or sell pressure).
-- Sends a Telegram alert when you press the alert button.
-- Lets you simulate fixed $25 paper entries and close them to see a simulated result.
-- Stores paper positions in the current browser's local storage.
+- **Top-holder concentration:** warns above 35% and applies a stronger penalty above 50% for the top 10 holders.
+- **Mint/freeze authorities:** active authorities are heavily penalised; unknown values are not treated as safe.
+- **Liquidity/volume signals:** flags unusually high 1-hour volume relative to liquidity, one-sided buy/sell flow, unusually large average trades with few transactions, and sharp price spikes on limited liquidity. These are heuristic indicators, not proof of wash trading or manipulation.
+- **Combined risk rating:** market screen contributes 40% and RugCheck security contributes 60%. The result is a 0–100 research score with a plain-language grade. A missing or unknown field is penalised; the score is not a probability of success or a safety guarantee.
+- **Telegram:** manual market alerts and full security-report alerts remain available.
+- **Automatic Telegram screening:** a protected daily scheduled job checks up to six fresh candidates and sends at most five alerts when every strict eligibility condition is met.
 
-## Important limitations
+## Automatic alert criteria
 
-This is an early research screener, **not a trading bot, token audit, or investment recommendation**. A score is not a probability of success. The market screener does not itself verify mint/freeze authority, liquidity locks, honeypots, wallet concentration, bundled trading, or insider allocations. The dashboard now offers an on-demand RugCheck report for provider-reported mint/freeze authority, top-holder concentration, LP lock percentage, and listed risk findings. These fields may be unknown or incomplete; the report is not a full audit. DexScreener data may be delayed or incomplete.
+A token must meet all of the following:
+- Pair age is 24 hours or less.
+- Liquidity is at least US$25,000.
+- Market score is at least 55 and combined score is at least 75.
+- Mint and freeze authorities are both revoked.
+- Top 10 holders own no more than 35%.
+- At least 90% LP is reported locked.
+- No high/critical RugCheck risk entries.
+- No flagged volume/liquidity, one-sided flow, unusually large average-trade, or sharp-price-spike signal.
 
-Paper positions are saved only in your browser and are not shared across devices. Prices update when you refresh the scan. The paper-trading model ignores fees, slippage, failed transactions, and execution latency, so results are illustrative only.
+The scanner considers only the six highest-ranked fresh market candidates per run and sends at most five Telegram alerts. Tokens that fail any check are not alerted. This can miss launches and can still produce false positives/negatives.
+
+## Scheduling and Vercel Hobby limitation
+
+The Vercel Cron job is configured for **once daily** (17:00 UTC, approximately 4:00 am Melbourne during daylight saving; Vercel Hobby may start it any time within that hour). Hobby cron cannot run every few minutes or hourly. Vercel Cron invokes **Production only**; preview deployments do not run scheduled jobs. The schedule becomes active only after this branch is merged and deployed to Production.
+
+Set these server-side Vercel environment variables:
+- `TELEGRAM_BOT_TOKEN`
+- `TELEGRAM_CHAT_ID`
+- `CRON_SECRET` — a long random secret used to protect the scheduled endpoint.
+
+Never commit real secrets or expose them in frontend code, GitHub, screenshots, or chat. The cron route requires `Authorization: Bearer <CRON_SECRET>`.
+
+## Paper trading and limitations
+
+Paper positions are stored only in the current browser's local storage. The simulation uses a fixed US$25 notional amount and does not model fees, slippage, failed transactions, or execution latency.
+
+This is an educational research screener, **not a token audit, trading bot, or investment recommendation**. DexScreener and RugCheck data may be delayed, incomplete, rate-limited, or incorrect. LP lock percentages and holder data are provider-reported. The combined score is a heuristic and does not verify sellability, honeypots, Token-2022 extensions, wallet relationships, bundled trades, insider allocations, or future rug pulls.
 
 **No wallet connection, private key, seed phrase, swap, or live order is used.**
 
-## Run locally
+## Local development
 
 Requirements: Node.js 20+ and npm.
 
@@ -29,35 +54,11 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Open http://localhost:3000.
-
-The scanner works without Telegram configuration. To enable alerts, fill in the two server-side values in `.env.local`:
-
-```env
-TELEGRAM_BOT_TOKEN=your_bot_token
-TELEGRAM_CHAT_ID=your_chat_id
-```
-
-To get the chat ID: send a message to your bot, then open `https://api.telegram.org/bot<YOUR_TOKEN>/getUpdates` in a private browser session and read `message.chat.id` from the response. Keep the bot token private. Do not put it in frontend code, GitHub, screenshots, or chat messages.
-
-## Deploy free on Vercel
-
-1. Import this GitHub repository into Vercel.
-2. Select the `scanner-v1` branch.
-3. Keep the detected Next.js build settings.
-4. Add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` under Project Settings → Environment Variables (optional; scanner works without them).
-5. Deploy.
-
-The public market-data endpoints are called server-side by the Next.js API route. Telegram credentials remain server-side environment variables.
+Open http://localhost:3000. Add the three server-side values to `.env.local` if testing Telegram and the protected cron route locally.
 
 ## API routes
 
-- `GET /api/scanner` — latest Solana profiles and pair screening.
-- `POST /api/telegram` — sends a user-triggered research alert.
-
-## Next sensible improvements
-
-- Expand provider-risk coverage with independent on-chain validation, Token-2022 extension checks, honeypot/sellability simulation, and better holder/LP attribution.
-- Add configurable paper position size, stop/target simulation, fees and slippage.
-- Add a scheduled server-side scan for automatic Telegram alerts (requires a scheduled job/cron configuration).
-- Add rate-limit handling, caching and unit tests.
+- `GET /api/scanner` — latest Solana profiles, market metrics, and manipulation heuristics.
+- `GET /api/security?mint=<address>` — on-demand RugCheck report.
+- `POST /api/telegram` — sends a manual research alert.
+- `GET /api/cron/alerts` — protected scheduled scan; requires the CRON_SECRET bearer header.
