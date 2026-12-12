@@ -18,7 +18,8 @@ const shortAddress = (value: string) => value.slice(0, 5) + "…" + value.slice(
 
 export default function Home() {
   const [tokens, setTokens] = useState<Token[]>([]);
-  const [positions, setPositions] = useState<Position[]>([]);\n  const [positionsLoaded, setPositionsLoaded] = useState(false);
+  const [positions, setPositions] = useState<Position[]>([]);
+  const [positionsLoaded, setPositionsLoaded] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -31,11 +32,12 @@ export default function Home() {
       const saved = localStorage.getItem("solana-paper-positions-v1");
       if (saved) setPositions(JSON.parse(saved) as Position[]);
     } catch { /* ignore invalid local browser data */ }
+    finally { setPositionsLoaded(true); }
   }, []);
 
   useEffect(() => {
-    localStorage.setItem("solana-paper-positions-v1", JSON.stringify(positions));
-  }, [positions]);
+    if (positionsLoaded) localStorage.setItem("solana-paper-positions-v1", JSON.stringify(positions));
+  }, [positions, positionsLoaded]);
 
   const scan = useCallback(async () => {
     setLoading(true); setError(""); setNotice("");
