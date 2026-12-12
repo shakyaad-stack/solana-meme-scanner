@@ -141,7 +141,8 @@ export default function Home() {
         <div className="panel-head"><div><p className="eyebrow">MARKET WATCH</p><h3>Recently discovered tokens</h3><p className="panel-note">Sorted by a simple heuristic score built from liquidity, pair age and recent buy/sell activity.</p></div><label className="filter">Min. liquidity<select value={minimumLiquidity} onChange={e => setMinimumLiquidity(e.target.value)}><option value="0">Any</option><option value="5000">$5,000</option><option value="15000">$15,000</option><option value="50000">$50,000</option></select></label></div>
         {loading && tokens.length === 0 ? <div className="empty">Scanning latest Solana token profiles…</div> : filteredTokens.length === 0 ? <div className="empty">{error ? "Scanner data unavailable. Try refresh." : "No tokens match this liquidity filter right now."}</div> :
           <div className="table-wrap"><table><thead><tr><th>Token</th><th>Score</th><th>Liquidity</th><th>1h buys / sells</th><th>1h change</th><th>Risk flags</th><th>Security</th><th>Actions</th></tr></thead><tbody>
-            {filteredTokens.map(token => <tr key={token.address}>
+            {filteredTokens.map(token => <>
+            <tr key={token.address}>
               <td><div className="token-name">{token.name}</div><div className="muted">{token.symbol} · {token.dex}</div><a className="address" href={token.pairUrl} target="_blank" rel="noreferrer">{shortAddress(token.address)} ↗</a></td>
               <td><span className={token.score >= 70 ? "score good" : token.score >= 50 ? "score mid" : "score low"}>{token.score}</span></td>
               <td>{money(token.liquidityUsd)}</td>
@@ -164,7 +165,7 @@ export default function Home() {
     <small>{securityReports[token.address].note} Checked {new Date(securityReports[token.address].checkedAt).toLocaleTimeString()}.</small>
   </div>
 </td></tr>}
-)}
+            </>)}
           </tbody></table></div>}
         <p className="footnote">Data is sourced from DexScreener public endpoints. Newly created tokens may be missing or delayed. The market score is separate from on-demand RugCheck reports. Security fields may be unknown; neither source is a full audit or proof that a token can be sold.</p>
       </section>
