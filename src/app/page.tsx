@@ -30,6 +30,11 @@ type ClosedTrade = {
 };
 
 const money = (value: number) => value >= 1000 ? "$" + value.toLocaleString("en-AU", { maximumFractionDigits: 0 }) : "$" + value.toLocaleString("en-AU", { maximumFractionDigits: 4 });
+const tokenPrice = (value: number) => {
+  if (!Number.isFinite(value) || value <= 0) return "Price unavailable";
+  if (value < 0.00000001) return "$" + value.toExponential(5);
+  return "$" + value.toLocaleString("en-AU", { maximumSignificantDigits: 8, useGrouping: false });
+};
 const shortAddress = (value: string) => value.slice(0, 5) + "…" + value.slice(-5);
 
 export default function Home() {
@@ -224,7 +229,7 @@ export default function Home() {
             {positions.map(position => {
               const value = position.amountUsd * (position.entryPrice > 0 ? position.currentPrice / position.entryPrice : 1);
               const result = value - position.amountUsd;
-              return <tr key={position.id}><td><div className="token-name">{position.name}</div><div className="muted">{position.symbol} · $25 paper entry</div></td><td>{money(position.entryPrice)}</td><td>{money(position.currentPrice)}</td><td>{money(value)}</td><td className={result >= 0 ? "positive" : "negative"}>{result >= 0 ? "+" : ""}{money(result)}</td><td><button className="close-btn" onClick={() => closePosition(position)}>Close paper</button></td></tr>;
+              return <tr key={position.id}><td><div className="token-name">{position.name}</div><div className="muted">{position.symbol} · $25 paper entry</div></td><td>{tokenPrice(position.entryPrice)}</td><td>{tokenPrice(position.currentPrice)}</td><td>{money(value)}</td><td className={result >= 0 ? "positive" : "negative"}>{result >= 0 ? "+" : ""}{money(result)}</td><td><button className="close-btn" onClick={() => closePosition(position)}>Close paper</button></td></tr>;
             })}
           </tbody></table></div>}
       </section>
@@ -233,7 +238,7 @@ export default function Home() {
         <div className="panel-head"><div><p className="eyebrow">PERFORMANCE HISTORY</p><h3>Closed paper trades</h3><p className="panel-note">Realised results use the last recorded market price when you close a position. History is saved in this browser.</p></div><button className="close-btn" disabled={!closedTrades.length} onClick={() => { if (window.confirm("Delete all closed paper-trade history from this browser?")) { setClosedTrades([]); setNotice("Closed paper-trade history cleared."); } }}>Clear history</button></div>
         {closedTrades.length === 0 ? <div className="empty compact">No closed trades yet. Close a paper position to start tracking realised performance.</div> :
           <div className="table-wrap"><table><thead><tr><th>Token</th><th>Opened</th><th>Closed</th><th>Entry</th><th>Exit</th><th>Notional</th><th>Return</th><th>Realised P&amp;L</th></tr></thead><tbody>
-            {closedTrades.map(trade => <tr key={trade.id}><td><div className="token-name">{trade.name}</div><div className="muted">{trade.symbol} · {shortAddress(trade.address)}</div></td><td>{new Date(trade.openedAt).toLocaleString()}</td><td>{new Date(trade.closedAt).toLocaleString()}</td><td>{money(trade.entryPrice)}</td><td>{money(trade.exitPrice)}</td><td>{money(trade.amountUsd)}</td><td className={trade.returnPct >= 0 ? "positive" : "negative"}>{trade.returnPct >= 0 ? "+" : ""}{trade.returnPct.toFixed(2)}%</td><td className={trade.pnlUsd >= 0 ? "positive" : "negative"}>{trade.pnlUsd >= 0 ? "+" : ""}{money(trade.pnlUsd)}</td></tr>)}
+            {closedTrades.map(trade => <tr key={trade.id}><td><div className="token-name">{trade.name}</div><div className="muted">{trade.symbol} · {shortAddress(trade.address)}</div></td><td>{new Date(trade.openedAt).toLocaleString()}</td><td>{new Date(trade.closedAt).toLocaleString()}</td><td>{tokenPrice(trade.entryPrice)}</td><td>{tokenPrice(trade.exitPrice)}</td><td>{money(trade.amountUsd)}</td><td className={trade.returnPct >= 0 ? "positive" : "negative"}>{trade.returnPct >= 0 ? "+" : ""}{trade.returnPct.toFixed(2)}%</td><td className={trade.pnlUsd >= 0 ? "positive" : "negative"}>{trade.pnlUsd >= 0 ? "+" : ""}{money(trade.pnlUsd)}</td></tr>)}
           </tbody></table></div>}
       </section>
 
