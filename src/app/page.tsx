@@ -23,6 +23,11 @@ type Position = {
   id: string; address: string; name: string; symbol: string;
   entryPrice: number; currentPrice: number; amountUsd: number; openedAt: string;
 };
+type ClosedTrade = {
+  id: string; address: string; name: string; symbol: string;
+  entryPrice: number; exitPrice: number; amountUsd: number;
+  openedAt: string; closedAt: string; pnlUsd: number; returnPct: number;
+};
 
 const money = (value: number) => value >= 1000 ? "$" + value.toLocaleString("en-AU", { maximumFractionDigits: 0 }) : "$" + value.toLocaleString("en-AU", { maximumFractionDigits: 4 });
 const shortAddress = (value: string) => value.slice(0, 5) + "…" + value.slice(-5);
@@ -31,6 +36,8 @@ export default function Home() {
   const [tokens, setTokens] = useState<Token[]>([]);
   const [positions, setPositions] = useState<Position[]>([]);
   const [positionsLoaded, setPositionsLoaded] = useState(false);
+  const [closedTrades, setClosedTrades] = useState<ClosedTrade[]>([]);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -44,13 +51,19 @@ export default function Home() {
     try {
       const saved = localStorage.getItem("solana-paper-positions-v1");
       if (saved) setPositions(JSON.parse(saved) as Position[]);
+      const history = localStorage.getItem("solana-paper-closed-v1");
+      if (history) setClosedTrades(JSON.parse(history) as ClosedTrade[]);
     } catch { /* ignore invalid local browser data */ }
-    finally { setPositionsLoaded(true); }
+    finally { setPositionsLoaded(true); setHistoryLoaded(true); }
   }, []);
 
   useEffect(() => {
     if (positionsLoaded) localStorage.setItem("solana-paper-positions-v1", JSON.stringify(positions));
   }, [positions, positionsLoaded]);
+
+  useEffect(() => {
+    if (historyLoaded) localStorage.setItem("solana-paper-closed-v1", JSON.stringify(closedTrades));
+  }, [closedTrades, historyLoaded]);
 
   const scan = useCallback(async () => {
     setLoading(true); setError(""); setNotice("");
@@ -76,6 +89,9 @@ export default function Home() {
   const totalInvested = positions.reduce((sum, p) => sum + p.amountUsd, 0);
   const portfolioValue = positions.reduce((sum, p) => sum + p.amountUsd * (p.entryPrice > 0 ? p.currentPrice / p.entryPrice : 1), 0);
   const pnl = portfolioValue - totalInvested;
+  const realisedPnl = closedTrades.reduce((sum, trade) => sum + trade.pnlUsd, 0);
+  const winningTrades = closedTrades.filter(trade => trade.pnlUsd > 0).length;
+  const winRate = closedTrades.length ? (winningTrades / closedTrades.length) * 100 : 0;
 
   function paperBuy(token: Token) {
     if (!token.priceUsd || positions.some(p => p.address === token.address)) return;
@@ -87,9 +103,18 @@ export default function Home() {
   }
 
   function closePosition(position: Position) {
+    const exitValue = position.amountUsd * (position.entryPrice > 0 ? position.currentPrice / position.entryPrice : 1);
+    const tradePnl = exitValue - position.amountUsd;
+    const closedAt = new Date().toISOString();
+    const trade: ClosedTrade = {
+      id: position.id, address: position.address, name: position.name, symbol: position.symbol,
+      entryPrice: position.entryPrice, exitPrice: position.currentPrice, amountUsd: position.amountUsd,
+      openedAt: position.openedAt, closedAt, pnlUsd: tradePnl,
+      returnPct: position.amountUsd > 0 ? (tradePnl / position.amountUsd) * 100 : 0
+    };
     setPositions(current => current.filter(p => p.id !== position.id));
-    const value = position.amountUsd * (position.entryPrice > 0 ? position.currentPrice / position.entryPrice : 1);
-    setNotice(`Paper position closed. Simulated result: ${value - position.amountUsd >= 0 ? "+" : ""}${money(value - position.amountUsd)}. No real transaction was made.`);
+    setClosedTrades(current => [trade, ...current].slice(0, 250));
+    setNotice(`Paper position closed. Realised simulated result: ${tradePnl >= 0 ? "+" : ""}${money(tradePnl)}. No real transaction was made.`);
   }
 
   async function checkSecurity(token: Token) {
@@ -148,6 +173,8 @@ export default function Home() {
         <article className="stat"><span>Paper positions</span><strong>{positions.length}</strong><small>Simulated entries only</small></article>
         <article className="stat"><span>Paper portfolio</span><strong>{money(portfolioValue)}</strong><small>Started with {money(totalInvested)} simulated</small></article>
         <article className="stat"><span>Unrealised P&amp;L</span><strong className={pnl >= 0 ? "positive" : "negative"}>{pnl >= 0 ? "+" : ""}{money(pnl)}</strong><small>Based on latest scan prices</small></article>
+        <article className="stat"><span>Realised P&amp;L</span><strong className={realisedPnl >= 0 ? "positive" : "negative"}>{realisedPnl >= 0 ? "+" : ""}{money(realisedPnl)}</strong><small>{closedTrades.length} closed paper trades</small></article>
+        <article className="stat"><span>Win rate</span><strong>{closedTrades.length ? winRate.toFixed(0) + "%" : "—"}</strong><small>{winningTrades} wins · {closedTrades.length - winningTrades} non-wins</small></article>
       </section>
 
       {error && <div className="banner error">{error}</div>}
@@ -199,6 +226,14 @@ export default function Home() {
               const result = value - position.amountUsd;
               return <tr key={position.id}><td><div className="token-name">{position.name}</div><div className="muted">{position.symbol} · $25 paper entry</div></td><td>{money(position.entryPrice)}</td><td>{money(position.currentPrice)}</td><td>{money(value)}</td><td className={result >= 0 ? "positive" : "negative"}>{result >= 0 ? "+" : ""}{money(result)}</td><td><button className="close-btn" onClick={() => closePosition(position)}>Close paper</button></td></tr>;
             })}
+          </tbody></table></div>}
+      </section>
+
+      <section className="panel positions-panel">
+        <div className="panel-head"><div><p className="eyebrow">PERFORMANCE HISTORY</p><h3>Closed paper trades</h3><p className="panel-note">Realised results use the last recorded market price when you close a position. History is saved in this browser.</p></div><button className="close-btn" disabled={!closedTrades.length} onClick={() => { if (window.confirm("Delete all closed paper-trade history from this browser?")) { setClosedTrades([]); setNotice("Closed paper-trade history cleared."); } }}>Clear history</button></div>
+        {closedTrades.length === 0 ? <div className="empty compact">No closed trades yet. Close a paper position to start tracking realised performance.</div> :
+          <div className="table-wrap"><table><thead><tr><th>Token</th><th>Opened</th><th>Closed</th><th>Entry</th><th>Exit</th><th>Notional</th><th>Return</th><th>Realised P&amp;L</th></tr></thead><tbody>
+            {closedTrades.map(trade => <tr key={trade.id}><td><div className="token-name">{trade.name}</div><div className="muted">{trade.symbol} · {shortAddress(trade.address)}</div></td><td>{new Date(trade.openedAt).toLocaleString()}</td><td>{new Date(trade.closedAt).toLocaleString()}</td><td>{money(trade.entryPrice)}</td><td>{money(trade.exitPrice)}</td><td>{money(trade.amountUsd)}</td><td className={trade.returnPct >= 0 ? "positive" : "negative"}>{trade.returnPct >= 0 ? "+" : ""}{trade.returnPct.toFixed(2)}%</td><td className={trade.pnlUsd >= 0 ? "positive" : "negative"}>{trade.pnlUsd >= 0 ? "+" : ""}{money(trade.pnlUsd)}</td></tr>)}
           </tbody></table></div>}
       </section>
 
