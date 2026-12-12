@@ -8,7 +8,7 @@ type Token = {
   liquidityUsd: number; marketCapUsd: number | null; ageHours: number | null;
   buys1h: number; sells1h: number; volume1hUsd: number; volumeLiquidityRatio?: number | null;
   txCount1h?: number; averageTradeUsd1h?: number | null; change1h: number | null;
-  score: number; riskFlags: string[]; pairUrl: string; dex: string;
+  score: number; opportunityScore: number; opportunityReasons: string[]; opportunityWarnings: string[]; discoverySources: string[]; paidPromotion: boolean; riskFlags: string[]; pairUrl: string; dex: string;
 };
 type SecurityReport = {
   mint: string; checkedAt: string; provider: string; score: number | null;
@@ -139,7 +139,7 @@ export default function Home() {
       </header>
 
       <section className="intro">
-        <div><p className="eyebrow">NEW PAIRS · BASIC RISK SCREENING</p><h2>Find tokens. Check the signals.<br /><em>Practice without risking funds.</em></h2><p className="subtext">Latest Solana token profiles and pair data from DexScreener. A screening score is a research aid, not a safety rating.</p></div>
+        <div><p className="eyebrow">EARLY LAUNCH DISCOVERY · SEPARATE RISK CHECKS</p><h2>Find tokens. Check the signals.<br /><em>Practice without risking funds.</em></h2><p className="subtext">Scans new profiles, community takeovers, boosts and ads, then ranks early market activity separately from RugCheck risk. Scores are speculative research signals, not predictions.</p></div>
         <div className="scan-meta"><span className="live-dot" /> {updatedAt ? `Updated ${new Date(updatedAt).toLocaleTimeString()}` : "Waiting for first scan"}<small>Public market data · No wallet connection</small></div>
       </section>
 
@@ -154,21 +154,22 @@ export default function Home() {
       {notice && <div className="banner success">{notice}</div>}
 
       <section className="panel">
-        <div className="panel-head"><div><p className="eyebrow">MARKET WATCH</p><h3>Recently discovered tokens</h3><p className="panel-note">Sorted by a simple heuristic score built from liquidity, pair age and recent buy/sell activity.</p></div><label className="filter">Min. liquidity<select value={minimumLiquidity} onChange={e => setMinimumLiquidity(e.target.value)}><option value="0">Any</option><option value="5000">$5,000</option><option value="15000">$15,000</option><option value="50000">$50,000</option></select></label></div>
-        {loading && tokens.length === 0 ? <div className="empty">Scanning latest Solana token profiles…</div> : filteredTokens.length === 0 ? <div className="empty">{error ? "Scanner data unavailable. Try refresh." : "No tokens match this liquidity filter right now."}</div> :
-          <div className="table-wrap"><table><thead><tr><th>Token</th><th>Score</th><th>Liquidity</th><th>1h buys / sells</th><th>1h change</th><th>Risk flags</th><th>Security</th><th>Actions</th></tr></thead><tbody>
+        <div className="panel-head"><div><p className="eyebrow">MARKET WATCH</p><h3>Early-launch opportunities</h3><p className="panel-note">Ranked by pair age, liquidity range, 1-hour volume/liquidity, buy pressure and momentum. Paid promotion is flagged, never counted as organic demand.</p></div><label className="filter">Min. liquidity<select value={minimumLiquidity} onChange={e => setMinimumLiquidity(e.target.value)}><option value="0">Any</option><option value="5000">$5,000</option><option value="15000">$15,000</option><option value="50000">$50,000</option></select></label></div>
+        {loading && tokens.length === 0 ? <div className="empty">Scanning early-launch discovery feeds…</div> : filteredTokens.length === 0 ? <div className="empty">{error ? "Scanner data unavailable. Try refresh." : "No tokens match this liquidity filter right now."}</div> :
+          <div className="table-wrap"><table><thead><tr><th>Token</th><th>Opportunity</th><th>Market</th><th>Liquidity</th><th>1h buys / sells</th><th>1h change</th><th>Risk flags</th><th>Security</th><th>Actions</th></tr></thead><tbody>
             {filteredTokens.map(token => <>
             <tr key={token.address}>
-              <td><div className="token-name">{token.name}</div><div className="muted">{token.symbol} · {token.dex}</div><a className="address" href={token.pairUrl} target="_blank" rel="noreferrer">{shortAddress(token.address)} ↗</a></td>
+              <td><div className="token-name">{token.name}</div><div className="muted">{token.symbol} · {token.dex} · {token.ageHours === null ? "age unknown" : token.ageHours.toFixed(1) + "h"}</div><div className="muted">{token.discoverySources.slice(0, 2).join(" · ")}{token.paidPromotion ? " · PAID PROMO" : ""}</div><a className="address" href={token.pairUrl} target="_blank" rel="noreferrer">{shortAddress(token.address)} ↗</a></td>
+              <td><span className={token.opportunityScore >= 70 ? "score good" : token.opportunityScore >= 50 ? "score mid" : "score low"}>{token.opportunityScore}</span><div className="muted">/100</div></td>
               <td><span className={token.score >= 70 ? "score good" : token.score >= 50 ? "score mid" : "score low"}>{token.score}</span></td>
               <td>{money(token.liquidityUsd)}</td>
               <td><span className="positive">{token.buys1h}</span> / <span className="negative">{token.sells1h}</span></td>
               <td className={token.change1h !== null && token.change1h >= 0 ? "positive" : "negative"}>{token.change1h === null ? "—" : `${token.change1h >= 0 ? "+" : ""}${token.change1h.toFixed(1)}%`}</td>
-              <td><div className="flags">{token.riskFlags.length ? token.riskFlags.slice(0, 2).map(flag => <span className="flag" key={flag}>{flag}</span>) : <span className="muted">No basic flags</span>}</div></td>
+              <td><div className="flags">{token.riskFlags.length ? token.riskFlags.slice(0, 2).map(flag => <span className="flag" key={flag}>{flag}</span>) : <span className="muted">{token.opportunityReasons.slice(0, 2).join(" · ") || "No strong opportunity signals"}</span>}</div></td>
               <td><button className="small-btn" disabled={securityLoading === token.address} onClick={() => checkSecurity(token)}>{securityLoading === token.address ? "Checking…" : securityReports[token.address] ? "Refresh check" : "Check security"}</button></td>
               <td><div className="actions"><button className="small-btn" disabled={positions.some(p => p.address === token.address) || !token.priceUsd} onClick={() => paperBuy(token)}>Paper buy $25</button><button className="icon-btn" title="Send Telegram alert" disabled={alerting === token.address} onClick={() => sendAlert(token)}>{alerting === token.address ? "…" : "↗"}</button></div></td>
             </tr>
-{securityReports[token.address] && <tr key={token.address + "-security"}><td colSpan={8}>
+{securityReports[token.address] && <tr key={token.address + "-security"}><td colSpan={9}>
   <div className="security-details">
     <strong>RugCheck report</strong>
     {(() => { const combined = assessCombinedRisk(token, securityReports[token.address]); return <><span><b>Combined rating: {combined.score}/100 — {combined.grade}</b> (market 40% + security 60%)</span><span>Security component: {combined.securityScore}/100</span>{combined.warnings.length > 0 && <ul>{combined.warnings.slice(0, 8).map((warning, index) => <li key={"combined-" + index}>⚠️ {warning}</li>)}</ul>}</>; })()}
@@ -186,7 +187,7 @@ export default function Home() {
 </td></tr>}
             </>)}
           </tbody></table></div>}
-        <p className="footnote">Data is sourced from DexScreener public endpoints. Newly created tokens may be missing or delayed. The market score is separate from on-demand RugCheck reports. Security fields may be unknown; neither source is a full audit or proof that a token can be sold.</p>
+        <p className="footnote">Discovery combines DexScreener latest profiles, community takeovers, boosts and ads. Opportunity score ranks speculative market signals; it is not a forecast. Paid promotion is flagged separately. Feed coverage is incomplete and can miss launches. RugCheck is on-demand and is not a complete audit or proof of sellability.</p>
       </section>
 
       <section className="panel positions-panel">
